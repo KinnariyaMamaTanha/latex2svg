@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 import unittest
 from pathlib import Path
 
@@ -20,10 +21,11 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertNotIn("desktop-widget", self.manifest["capabilities"])
         self.assertFalse((ROOT / "LatexDesktopWidget.qml").exists())
 
-    def test_version_two_defaults_and_settings_are_present(self) -> None:
-        self.assertEqual(self.manifest["version"], "2.0.0")
+    def test_version_two_one_defaults_and_settings_are_present(self) -> None:
+        self.assertEqual(self.manifest["version"], "2.1.0")
         settings = (ROOT / "LatexSettings.qml").read_text(encoding="utf-8")
         workbench = (ROOT / "LatexWorkbench.qml").read_text(encoding="utf-8")
+        translations = (ROOT / "LatexI18n.js").read_text(encoding="utf-8")
         self.assertIn('defaultValue: "~/Pictures/latex2svg"', settings)
         self.assertIn('property string defaultOutputDirectory: "~/Pictures/latex2svg"', workbench)
         self.assertIn('settingKey: "barDisplayMode"', settings)
@@ -31,6 +33,29 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn('settingKey: "autoCopy"', settings)
         self.assertRegex(settings, r'settingKey: "autoSave"[\s\S]{0,300}defaultValue: true')
         self.assertRegex(settings, r'settingKey: "autoCopy"[\s\S]{0,300}defaultValue: true')
+        self.assertIn("SessionData.locale", settings)
+        self.assertIn('autoCopyLabel: "Copy image automatically after generation"', translations)
+        self.assertIn('autoCopyLabel: "生成后自动复制图像"', translations)
+        self.assertIn("property real previewRenderScale: 4.0", workbench)
+        self.assertIn("sourceSize.width", workbench)
+        self.assertIn("mipmap: false", workbench)
+
+    def test_readme_is_available_in_english_and_chinese(self) -> None:
+        english = (ROOT / "README.md").read_text(encoding="utf-8")
+        chinese_path = ROOT / "README.zh-CN.md"
+        self.assertTrue(chinese_path.is_file())
+        chinese = chinese_path.read_text(encoding="utf-8")
+        self.assertIn("README.zh-CN.md", english)
+        self.assertIn("README.md", chinese)
+        self.assertIn("image/svg+xml", english)
+        self.assertIn("image/svg+xml", chinese)
+
+    def test_readme_screenshot_is_high_resolution(self) -> None:
+        screenshot = (ROOT / "assets" / "screenshot.png").read_bytes()
+        self.assertEqual(screenshot[:8], b"\x89PNG\r\n\x1a\n")
+        width, height = struct.unpack(">II", screenshot[16:24])
+        self.assertGreaterEqual(width, 1800)
+        self.assertGreaterEqual(height, 2000)
 
     def test_source_files_do_not_contain_personal_home_paths(self) -> None:
         private_path_patterns = [
@@ -38,7 +63,7 @@ class RepositoryContractTests(unittest.TestCase):
             re.compile("/" + r"Users/[^/\s]+/"),
             re.compile(r"[A-Za-z]:\\" + r"Users\\[^\\\s]+\\"),
         ]
-        checked_suffixes = {".json", ".md", ".py", ".qml", ".yaml", ".yml"}
+        checked_suffixes = {".js", ".json", ".md", ".py", ".qml", ".yaml", ".yml"}
 
         for path in ROOT.rglob("*"):
             if not path.is_file() or ".git" in path.parts or path.suffix not in checked_suffixes:

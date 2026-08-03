@@ -55,4 +55,5 @@ jobs:
             LatexBarWidget.qml \
             LatexWorkbench.qml \
             tests/qml/SmokeHarness.qml \
+            LatexI18n.js \
             >/dev/null

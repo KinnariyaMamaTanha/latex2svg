@@ -5,15 +5,18 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.Widgets
+import "LatexI18n.js" as L10n
 
 Item {
     id: root
 
     property bool showTitle: true
+    property string languageOverride: ""
     property string defaultOutputDirectory: "~/Pictures/latex2svg"
     property bool useCurrentColor: false
     property bool autoSave: true
     property bool autoCopy: true
+    property real previewRenderScale: 4.0
     property var persistOutputDirectory: null
 
     property bool busy: false
@@ -25,7 +28,7 @@ Item {
     property string svgCode: ""
     property url previewSource: ""
     property string statusKind: "idle"
-    property string statusText: "等待输入"
+    property string statusText: root.tr("statusIdle")
     property string errorDetails: ""
 
     readonly property string converterPath: {
@@ -33,8 +36,19 @@ Item {
         return decodeURIComponent(url.replace(/^file:\/\//, ""));
     }
     readonly property bool narrow: width < 520
+    readonly property string interfaceLanguage: L10n.resolveLanguage(languageOverride, SessionData.locale, Qt.locale().name)
+    readonly property bool previewReady: previewImage.status === Image.Ready
+    readonly property int previewRasterWidth: previewImage.sourceSize.width
 
     signal conversionSucceeded(string path, string svg)
+
+    function tr(key, values) {
+        return L10n.tr(root.interfaceLanguage, key, values);
+    }
+
+    function backendMessage(message) {
+        return L10n.backendMessage(root.interfaceLanguage, message);
+    }
 
     function displayPath(path) {
         const homeDirectory = Quickshell.env("HOME") || "";
@@ -60,8 +74,8 @@ Item {
         const source = sourceArea.text.trim();
         if (source.length === 0) {
             root.statusKind = "error";
-            root.statusText = "请先输入 LaTeX 源码";
-            root.errorDetails = "输入不能为空。";
+            root.statusText = root.tr("inputRequired");
+            root.errorDetails = root.tr("inputEmptyDetails");
             return;
         }
 
@@ -75,7 +89,7 @@ Item {
         root.svgCode = "";
         root.previewSource = "";
         root.statusKind = "busy";
-        root.statusText = "正在排版并生成 SVG…";
+        root.statusText = root.tr("statusGenerating");
         root.errorDetails = "";
 
         const command = [
@@ -101,16 +115,16 @@ Item {
                 result = JSON.parse(stdout.trim());
             } catch (error) {
                 root.statusKind = "error";
-                root.statusText = "转换进程没有返回有效结果";
-                root.errorDetails = stdout.trim().length > 0 ? stdout.trim() : "请确认 python3、latex 与 dvisvgm 可用。";
+                root.statusText = root.tr("invalidConvertResponse");
+                root.errorDetails = stdout.trim().length > 0 ? stdout.trim() : root.tr("dependenciesHint");
                 ToastService.showError(root.statusText, root.errorDetails);
                 return;
             }
 
             if (exitCode !== 0 || !result.ok) {
                 root.statusKind = "error";
-                root.statusText = result.error || "LaTeX 转换失败";
-                root.errorDetails = result.details || "请检查公式语法与所用宏包。";
+                root.statusText = root.backendMessage(result.error || root.tr("conversionFailed"));
+                root.errorDetails = result.details || root.tr("syntaxHint");
                 ToastService.showError(root.statusText, root.errorDetails);
                 return;
             }
@@ -121,19 +135,19 @@ Item {
             root.copied = result.copied === true;
             if (result.copy_error) {
                 root.statusKind = "warning";
-                root.statusText = root.savedPath.length > 0 ? "SVG 已保存，但自动复制失败" : "SVG 已生成，但自动复制失败";
+                root.statusText = root.savedPath.length > 0 ? root.tr("savedCopyFailed") : root.tr("generatedCopyFailed");
                 root.errorDetails = result.copy_error.details || result.copy_error.message || "";
                 ToastService.showWarning(root.statusText, root.errorDetails);
             } else {
                 root.statusKind = "success";
                 if (root.savedPath.length > 0 && root.copied)
-                    root.statusText = "SVG 已生成、保存并复制";
+                    root.statusText = root.tr("generatedSavedCopied");
                 else if (root.savedPath.length > 0)
-                    root.statusText = "已保存 " + result.filename;
+                    root.statusText = root.tr("savedFile", [result.filename]);
                 else if (root.copied)
-                    root.statusText = "SVG 已生成并复制源码";
+                    root.statusText = root.tr("generatedCopied");
                 else
-                    root.statusText = "SVG 已生成（尚未保存）";
+                    root.statusText = root.tr("generatedUnsaved");
                 root.errorDetails = "";
             }
             root.previewSource = "";
@@ -153,7 +167,7 @@ Item {
         root.persistDirectory();
         root.saving = true;
         root.statusKind = "busy";
-        root.statusText = "正在保存 SVG…";
+        root.statusText = root.tr("statusSaving");
         root.errorDetails = "";
         const commandId = "latex2svg.save." + Date.now() + "." + Math.random();
         Proc.runCommand(
@@ -173,7 +187,7 @@ Item {
                     result = JSON.parse(stdout.trim());
                 } catch (error) {
                     root.statusKind = "error";
-                    root.statusText = "保存进程没有返回有效结果";
+                    root.statusText = root.tr("invalidSaveResponse");
                     root.errorDetails = stdout.trim();
                     ToastService.showError(root.statusText, root.errorDetails);
                     return;
@@ -181,7 +195,7 @@ Item {
 
                 if (exitCode !== 0 || !result.ok) {
                     root.statusKind = "error";
-                    root.statusText = result.error || "保存 SVG 失败";
+                    root.statusText = root.backendMessage(result.error || root.tr("saveFailed"));
                     root.errorDetails = result.details || "";
                     ToastService.showError(root.statusText, root.errorDetails);
                     return;
@@ -190,16 +204,16 @@ Item {
                 root.savedPath = result.path;
                 root.workingPath = result.path;
                 root.statusKind = "success";
-                root.statusText = root.copied ? "SVG 已保存，源码已复制" : "已保存 " + result.filename;
+                root.statusText = root.copied ? root.tr("savedImageCopied") : root.tr("savedFile", [result.filename]);
                 root.errorDetails = "";
-                ToastService.showInfo("SVG 已保存", root.displayPath(result.path));
+                ToastService.showInfo(root.tr("toastSaved"), root.displayPath(result.path));
             },
             0,
             12000
         );
     }
 
-    function copySvgSource() {
+    function copySvgImage() {
         if (root.busy || root.saving || root.copying || root.workingPath.length === 0)
             return;
 
@@ -215,7 +229,7 @@ Item {
                     result = JSON.parse(stdout.trim());
                 } catch (error) {
                     root.statusKind = "error";
-                    root.statusText = "复制失败";
+                    root.statusText = root.tr("copyFailed");
                     root.errorDetails = stdout.trim();
                     ToastService.showError(root.statusText, root.errorDetails);
                     return;
@@ -223,17 +237,17 @@ Item {
 
                 if (exitCode !== 0 || !result.ok) {
                     root.statusKind = "error";
-                    root.statusText = result.error || "复制失败";
+                    root.statusText = root.backendMessage(result.error || root.tr("copyFailed"));
                     root.errorDetails = result.details || "";
                     ToastService.showError(root.statusText, root.errorDetails);
                     return;
                 }
 
                 root.statusKind = "success";
-                root.statusText = "SVG 源码已复制";
+                root.statusText = root.tr("imageCopied");
                 root.errorDetails = "";
                 root.copied = true;
-                ToastService.showInfo("SVG 源码已复制到剪贴板");
+                ToastService.showInfo(root.tr("imageCopiedToast"));
             },
             0,
             12000
@@ -243,6 +257,11 @@ Item {
     onDefaultOutputDirectoryChanged: {
         if (!outputDirectoryField.getActiveFocus())
             outputDirectoryField.text = defaultOutputDirectory;
+    }
+
+    onInterfaceLanguageChanged: {
+        if (root.statusKind === "idle")
+            root.statusText = root.tr("statusIdle");
     }
 
     Component.onCompleted: outputDirectoryField.text = defaultOutputDirectory
@@ -284,7 +303,7 @@ Item {
                 }
 
                 StyledText {
-                    text: "离线排版 · 字形转路径"
+                    text: root.tr("subtitle")
                     color: Theme.surfaceVariantText
                     font.pixelSize: Theme.fontSizeSmall
                 }
@@ -333,7 +352,7 @@ Item {
                     Layout.fillWidth: true
 
                     StyledText {
-                        text: "LATEX SOURCE"
+                        text: root.tr("sourceLabel")
                         color: sourceArea.activeFocus ? Theme.primary : Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeSmall
                         font.weight: Font.Bold
@@ -345,7 +364,7 @@ Item {
                     }
 
                     StyledText {
-                        text: sourceArea.text.length + " chars  ·  Ctrl+Enter"
+                        text: root.tr("charsShortcut", [sourceArea.text.length])
                         color: Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeSmall
                     }
@@ -360,7 +379,7 @@ Item {
                         id: sourceArea
                         width: parent.width
                         text: "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}"
-                        placeholderText: "例如：\\frac{a}{b} 或 \\begin{aligned} … \\end{aligned}"
+                        placeholderText: root.tr("sourcePlaceholder")
                         color: Theme.surfaceText
                         placeholderTextColor: Theme.surfaceVariantText
                         selectionColor: Theme.primaryContainer
@@ -392,7 +411,7 @@ Item {
             DankTextField {
                 id: outputDirectoryField
                 Layout.fillWidth: true
-                labelText: "保存位置"
+                labelText: root.tr("outputLocation")
                 leftIconName: "folder"
                 placeholderText: "~/Pictures/latex2svg"
                 showClearButton: true
@@ -403,9 +422,9 @@ Item {
                 id: filenameField
                 Layout.fillWidth: true
                 Layout.preferredWidth: root.narrow ? -1 : 190
-                labelText: "文件名（可选）"
+                labelText: root.tr("filenameOptional")
                 leftIconName: "description"
-                placeholderText: "自动生成"
+                placeholderText: root.tr("autoFilename")
                 showClearButton: true
                 onAccepted: root.convertFormula()
             }
@@ -416,7 +435,7 @@ Item {
             spacing: Theme.spacingS
 
             DankButton {
-                text: root.busy ? "转换中" : "生成 SVG"
+                text: root.busy ? root.tr("converting") : root.tr("generateSvg")
                 iconName: root.busy ? "hourglass_top" : "play_arrow"
                 enabled: !root.busy && !root.saving && !root.copying
                 enableScaleAnimation: true
@@ -424,7 +443,7 @@ Item {
             }
 
             DankButton {
-                text: root.saving ? "保存中" : root.savedPath.length > 0 ? "已保存" : "保存 SVG"
+                text: root.saving ? root.tr("saving") : root.savedPath.length > 0 ? root.tr("saved") : root.tr("saveSvg")
                 iconName: root.savedPath.length > 0 ? "check" : "save"
                 enabled: root.workingPath.length > 0 && root.savedPath.length === 0 && !root.busy && !root.saving && !root.copying
                 backgroundColor: Theme.surfaceContainerHighest
@@ -434,13 +453,13 @@ Item {
             }
 
             DankButton {
-                text: root.copying ? "复制中" : "复制 SVG 源码"
+                text: root.copying ? root.tr("copying") : root.tr("copySvgImage")
                 iconName: root.copied ? "check" : "content_copy"
                 enabled: root.workingPath.length > 0 && !root.copying && !root.busy && !root.saving
                 backgroundColor: Theme.surfaceContainerHighest
                 textColor: Theme.surfaceText
                 enableScaleAnimation: true
-                onClicked: root.copySvgSource()
+                onClicked: root.copySvgImage()
             }
 
             Item {
@@ -472,6 +491,7 @@ Item {
                 color: root.previewSource.toString().length > 0 ? "#ffffff" : "transparent"
 
                 Image {
+                    id: previewImage
                     anchors.fill: parent
                     anchors.margins: Theme.spacingL
                     source: root.previewSource
@@ -480,7 +500,9 @@ Item {
                     cache: false
                     fillMode: Image.PreserveAspectFit
                     smooth: true
-                    mipmap: true
+                    mipmap: false
+                    sourceSize.width: Math.max(1, Math.ceil(width * root.previewRenderScale))
+                    sourceSize.height: 0
                 }
 
                 Column {
@@ -498,7 +520,7 @@ Item {
                     StyledText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(300, root.width - Theme.spacingXL * 2)
-                        text: root.statusKind === "error" || root.statusKind === "warning" ? root.statusText : "公式预览会出现在这里"
+                        text: root.statusKind === "error" || root.statusKind === "warning" ? root.statusText : root.tr("previewPlaceholder")
                         color: root.statusKind === "error" ? Theme.error : root.statusKind === "warning" ? Theme.warning : Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeMedium
                         horizontalAlignment: Text.AlignHCenter

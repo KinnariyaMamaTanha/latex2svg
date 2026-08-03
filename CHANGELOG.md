@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file. The project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-08-03
+
+### Added
+
+- Automatic Chinese or English plugin UI based on the DMS interface locale, with a system-locale fallback.
+- Complete English and Simplified Chinese README files.
+- Runtime checks for both localized settings variants and the high-resolution preview raster.
+
+### Changed
+
+- SVG previews now rasterize at four times their logical width for sharper rendering on HiDPI displays.
+- Clipboard actions now publish `image/svg+xml`, so applications receive an SVG image instead of source-code text.
+- The README screenshot is captured from the real workbench at high resolution.
+
 ## [2.0.0] - 2026-08-03
 
 ### Added

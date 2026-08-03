@@ -1,8 +1,16 @@
 import QtQuick
 import qs.Common
+import "LatexI18n.js" as L10n
 
 QtObject {
     id: root
+
+    property string languageOverride: ""
+    readonly property string interfaceLanguage: L10n.resolveLanguage(languageOverride, SessionData.locale, Qt.locale().name)
+
+    function tr(key, values) {
+        return L10n.tr(root.interfaceLanguage, key, values);
+    }
 
     function check(done) {
         const requiredTools = ["python3", "latex", "dvisvgm"];
@@ -28,8 +36,8 @@ QtObject {
                     }
 
                     done({
-                        title: "LaTeX to SVG 缺少依赖",
-                        details: "请先安装：" + missingTools.join(", ") + "。插件需要 LaTeX 生成 DVI，并由 dvisvgm 转换为 SVG。"
+                        title: root.tr("missingDepsTitle"),
+                        details: root.tr("missingDepsDetails", [missingTools.join(", ")])
                     });
                 },
                 0

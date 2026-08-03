@@ -19,6 +19,7 @@ from typing import NoReturn
 DEFAULT_OUTPUT_DIRECTORY = "~/Pictures/latex2svg"
 DEFAULT_TIMEOUT_SECONDS = 30
 MAX_CLIPBOARD_BYTES = 10 * 1024 * 1024
+CLIPBOARD_MIME_TYPE = "image/svg+xml"
 
 
 class ConversionError(RuntimeError):
@@ -203,13 +204,13 @@ def cache_svg(source: Path) -> Path:
     return cached_path
 
 
-def copy_svg_text(svg: str, timeout: int = 10) -> dict[str, object]:
+def copy_svg_image(svg: str, timeout: int = 10) -> dict[str, object]:
     encoded_size = len(svg.encode("utf-8"))
     if encoded_size > MAX_CLIPBOARD_BYTES:
-        raise ConversionError("SVG 文件过大", "为避免占用过多内存，剪贴板复制上限为 10 MiB。")
+        raise ConversionError("SVG 文件过大", "为避免占用过多内存，剪贴板图像上限为 10 MiB。")
     try:
         result = subprocess.run(
-            ["dms", "clipboard", "copy"],
+            ["dms", "clipboard", "copy", "--type", CLIPBOARD_MIME_TYPE],
             input=svg,
             text=True,
             stdout=subprocess.PIPE,
@@ -220,10 +221,10 @@ def copy_svg_text(svg: str, timeout: int = 10) -> dict[str, object]:
     except FileNotFoundError as error:
         raise ConversionError("找不到 dms 剪贴板命令", "请确认 DankMaterialShell 已正确安装。") from error
     except subprocess.TimeoutExpired as error:
-        raise ConversionError("复制超时", "dms clipboard copy 没有及时完成。") from error
+        raise ConversionError("复制超时", "dms clipboard copy 没有及时发布 SVG 图像。") from error
     if result.returncode != 0:
-        raise ConversionError("复制 SVG 源码失败", concise_log(result.stdout))
-    return {"ok": True, "bytes": encoded_size}
+        raise ConversionError("复制 SVG 图像失败", concise_log(result.stdout))
+    return {"ok": True, "bytes": encoded_size, "mime": CLIPBOARD_MIME_TYPE}
 
 
 def convert(
@@ -285,11 +286,13 @@ def convert(
         saved_path = write_unique(svg_path, output_directory, filename) if output_directory else None
         preview_path = saved_path or cache_svg(svg_path)
         copied = False
+        copy_mime = ""
         copy_error: dict[str, str] | None = None
         if auto_copy:
             try:
-                copy_svg_text(svg)
+                copy_result = copy_svg_image(svg)
                 copied = True
+                copy_mime = str(copy_result["mime"])
             except ConversionError as error:
                 copy_error = {"message": error.message, "details": error.details}
 
@@ -301,6 +304,7 @@ def convert(
             "filename": saved_path.name if saved_path else filename,
             "saved": saved_path is not None,
             "copied": copied,
+            "copy_mime": copy_mime,
             "copy_error": copy_error,
             "svg": svg,
         }
@@ -332,12 +336,12 @@ def copy_svg(path_raw: str, timeout: int = 10) -> dict[str, object]:
     if not path.is_file():
         raise ConversionError("找不到 SVG 文件", str(path))
     if path.stat().st_size > MAX_CLIPBOARD_BYTES:
-        raise ConversionError("SVG 文件过大", "为避免占用过多内存，剪贴板复制上限为 10 MiB。")
+        raise ConversionError("SVG 文件过大", "为避免占用过多内存，剪贴板图像上限为 10 MiB。")
 
     svg = path.read_text(encoding="utf-8")
     if "<svg" not in svg:
         raise ConversionError("文件不是有效 SVG", str(path))
-    result = copy_svg_text(svg, timeout)
+    result = copy_svg_image(svg, timeout)
     return {**result, "path": str(path)}
 
 
@@ -358,7 +362,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     save_parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIRECTORY)
     save_parser.add_argument("--filename", default="")
 
-    copy_parser = subparsers.add_parser("copy", help="Copy a saved SVG file as text")
+    copy_parser = subparsers.add_parser("copy", help="Copy a saved SVG file as an image")
     copy_parser.add_argument("--path", required=True)
     return parser.parse_args(argv)
 

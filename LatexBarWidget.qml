@@ -4,11 +4,19 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
+import "LatexI18n.js" as L10n
 
 PluginComponent {
     id: root
 
     layerNamespacePlugin: "latex2svg"
+
+    property string languageOverride: ""
+    readonly property string interfaceLanguage: L10n.resolveLanguage(languageOverride, SessionData.locale, Qt.locale().name)
+
+    function tr(key, values) {
+        return L10n.tr(root.interfaceLanguage, key, values);
+    }
 
     readonly property string barDisplayMode: {
         const configuredMode = root.pluginData.barDisplayMode ?? "both";
@@ -71,7 +79,7 @@ PluginComponent {
             id: popoutRoot
 
             headerText: "LaTeX → SVG"
-            detailsText: "输入公式，预览后保存为独立 SVG"
+            detailsText: root.tr("popoutDetails")
             showCloseButton: true
 
             Item {
@@ -81,6 +89,7 @@ PluginComponent {
                 LatexWorkbench {
                     anchors.fill: parent
                     showTitle: false
+                    languageOverride: root.interfaceLanguage
                     defaultOutputDirectory: root.pluginData.outputDirectory ?? "~/Pictures/latex2svg"
                     useCurrentColor: root.pluginData.currentColor ?? false
                     autoSave: root.pluginData.autoSave ?? true

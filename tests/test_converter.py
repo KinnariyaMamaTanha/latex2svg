@@ -59,13 +59,13 @@ class ConverterUnitTests(unittest.TestCase):
         source = r"\documentclass{article}\begin{document}x\end{document}"
         self.assertEqual(converter.build_document(source), source)
 
-    def test_copy_svg_sends_the_full_source_to_dms(self) -> None:
+    def test_copy_svg_publishes_image_mime_to_dms(self) -> None:
         with tempfile.TemporaryDirectory(prefix="latex2svg-copy-test-") as temporary:
             svg_path = Path(temporary) / "formula.svg"
             svg = "<svg xmlns='http://www.w3.org/2000/svg'><path d='M0 0'/></svg>"
             svg_path.write_text(svg, encoding="utf-8")
             completed = converter.subprocess.CompletedProcess(
-                ["dms", "clipboard", "copy"],
+                ["dms", "clipboard", "copy", "--type", "image/svg+xml"],
                 0,
                 stdout="",
             )
@@ -74,9 +74,13 @@ class ConverterUnitTests(unittest.TestCase):
                 result = converter.copy_svg(str(svg_path))
 
             command = run.call_args.args[0]
-            self.assertEqual(command, ["dms", "clipboard", "copy"])
+            self.assertEqual(
+                command,
+                ["dms", "clipboard", "copy", "--type", "image/svg+xml"],
+            )
             self.assertEqual(run.call_args.kwargs["input"], svg)
             self.assertEqual(result["bytes"], len(svg.encode("utf-8")))
+            self.assertEqual(result["mime"], "image/svg+xml")
 
 
 @unittest.skipUnless(shutil.which("latex") and shutil.which("dvisvgm"), "TeX toolchain is unavailable")
@@ -152,8 +156,8 @@ class ConverterIntegrationTests(unittest.TestCase):
                 patch.dict(converter.os.environ, {"XDG_RUNTIME_DIR": temporary}),
                 patch.object(
                     converter,
-                    "copy_svg_text",
-                    return_value={"ok": True, "bytes": 123},
+                    "copy_svg_image",
+                    return_value={"ok": True, "bytes": 123, "mime": "image/svg+xml"},
                 ) as copy,
             ):
                 result = converter.convert(
@@ -165,6 +169,7 @@ class ConverterIntegrationTests(unittest.TestCase):
                 )
 
                 self.assertTrue(result["copied"])
+                self.assertEqual(result["copy_mime"], "image/svg+xml")
                 self.assertFalse(result["saved"])
                 self.assertFalse(output_directory.exists())
                 copy.assert_called_once_with(result["svg"])
@@ -173,8 +178,8 @@ class ConverterIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="latex2svg-test-") as temporary:
             with patch.object(
                 converter,
-                "copy_svg_text",
-                return_value={"ok": True, "bytes": 123},
+                "copy_svg_image",
+                return_value={"ok": True, "bytes": 123, "mime": "image/svg+xml"},
             ) as copy:
                 result = converter.convert(
                     r"\det(A - \lambda I) = 0",
@@ -186,6 +191,7 @@ class ConverterIntegrationTests(unittest.TestCase):
 
                 self.assertTrue(result["saved"])
                 self.assertTrue(result["copied"])
+                self.assertEqual(result["copy_mime"], "image/svg+xml")
                 self.assertTrue(Path(result["path"]).is_file())
                 copy.assert_called_once_with(result["svg"])
 

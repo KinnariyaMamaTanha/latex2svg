@@ -2,8 +2,8 @@
     "$schema": "https://danklinux.com/schemas/plugin.json",
     "id": "latex2svg",
     "name": "LaTeX to SVG",
-    "description": "Convert LaTeX formulas to portable SVG from Dank Bar, with preview, configurable saving, and clipboard copy.",
-    "version": "2.0.0",
+    "description": "Convert LaTeX formulas to portable SVG from Dank Bar, with a sharp preview, configurable saving, and image clipboard copy.",
+    "version": "2.1.0",
     "author": "KinnariyaMamaTanha",
     "type": "widget",
     "capabilities": [

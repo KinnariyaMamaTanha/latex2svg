@@ -9,16 +9,22 @@ ShellRoot {
     id: root
 
     property bool barModesValid: false
+    property bool localizationValid: false
+    property bool captureStarted: false
+    property bool screenshotSaved: false
+    readonly property string screenshotPath: Quickshell.env("LATEX2SVG_SMOKE_SCREENSHOT") || ""
+    readonly property real screenshotScale: Number(Quickshell.env("LATEX2SVG_SMOKE_SCREENSHOT_SCALE") || "2")
 
     LatexBarWidget {
         id: barSurface
         visible: false
+        languageOverride: Quickshell.env("LATEX2SVG_SMOKE_LANG") || ""
     }
 
-    Component {
+    LatexSettings {
         id: settingsSurface
-
-        LatexSettings {}
+        visible: false
+        width: 640
     }
 
     FloatingWindow {
@@ -29,14 +35,21 @@ ShellRoot {
         color: Theme.surface
         visible: true
 
-        LatexWorkbench {
-            id: workbench
+        Rectangle {
+            id: captureSurface
             anchors.fill: parent
-            anchors.margins: Theme.spacingL
-            defaultOutputDirectory: Quickshell.env("LATEX2SVG_SMOKE_OUTPUT") || "/tmp/latex2svg-qml-smoke-output"
-            autoCopy: Quickshell.env("LATEX2SVG_SMOKE_COPY") === "1"
-            autoSave: Quickshell.env("LATEX2SVG_SMOKE_NO_SAVE") !== "1"
-            showTitle: true
+            color: Theme.surface
+
+            LatexWorkbench {
+                id: workbench
+                anchors.fill: parent
+                anchors.margins: Theme.spacingL
+                languageOverride: Quickshell.env("LATEX2SVG_SMOKE_LANG") || ""
+                defaultOutputDirectory: Quickshell.env("LATEX2SVG_SMOKE_OUTPUT") || "/tmp/latex2svg-qml-smoke-output"
+                autoCopy: Quickshell.env("LATEX2SVG_SMOKE_COPY") === "1"
+                autoSave: Quickshell.env("LATEX2SVG_SMOKE_NO_SAVE") !== "1"
+                showTitle: true
+            }
         }
     }
 
@@ -58,6 +71,13 @@ ShellRoot {
             };
             const bothModeValid = barSurface.showBarText && barSurface.showBarIcon;
             root.barModesValid = textModeValid && iconModeValid && bothModeValid;
+
+            settingsSurface.languageOverride = "zh_CN";
+            const chineseValid = settingsSurface.interfaceLanguage === "zh" && settingsSurface.autoCopyLabelText === "生成后自动复制图像";
+            settingsSurface.languageOverride = "en_US";
+            const englishValid = settingsSurface.interfaceLanguage === "en" && settingsSurface.autoCopyLabelText === "Copy image automatically after generation";
+            settingsSurface.languageOverride = "";
+            root.localizationValid = chineseValid && englishValid;
         }
     }
 
@@ -76,11 +96,26 @@ ShellRoot {
     }
 
     Timer {
+        interval: 200
+        running: root.screenshotPath.length > 0 && !root.screenshotSaved
+        repeat: true
+        onTriggered: {
+            if (root.captureStarted || !workbench.previewReady)
+                return;
+            root.captureStarted = true;
+            captureSurface.grabToImage(result => {
+                root.screenshotSaved = result.saveToFile(root.screenshotPath);
+                console.info("LATEX2SVG_QML_SCREENSHOT", root.screenshotSaved, result.image.width, result.image.height);
+            }, Qt.size(Math.round(captureSurface.width * root.screenshotScale), Math.round(captureSurface.height * root.screenshotScale)));
+        }
+    }
+
+    Timer {
         interval: Number(Quickshell.env("LATEX2SVG_SMOKE_MS") || "5000")
         running: true
         repeat: false
         onTriggered: {
-            console.info("LATEX2SVG_QML_SMOKE_OK", barSurface.width, previewWindow.width, root.barModesValid, workbench.statusKind, workbench.savedPath);
+            console.info("LATEX2SVG_QML_SMOKE_OK", barSurface.width, previewWindow.width, root.barModesValid, root.localizationValid, workbench.interfaceLanguage, workbench.previewReady, workbench.previewRasterWidth, workbench.statusKind, workbench.savedPath, root.screenshotSaved);
             Qt.quit();
         }
     }

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.1] - 2026-08-03
+
+### Fixed
+
+- Kept CI compatible with Qt releases whose `qmlformat` accepts QML files but not standalone QML JavaScript library files.
+
 ## [2.1.0] - 2026-08-03
 
 ### Added

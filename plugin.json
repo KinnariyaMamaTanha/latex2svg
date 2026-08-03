@@ -3,7 +3,7 @@
     "id": "latex2svg",
     "name": "LaTeX to SVG",
     "description": "Convert LaTeX formulas to portable SVG from Dank Bar, with a sharp preview, configurable saving, and image clipboard copy.",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "author": "KinnariyaMamaTanha",
     "type": "widget",
     "capabilities": [

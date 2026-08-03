@@ -21,8 +21,8 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertNotIn("desktop-widget", self.manifest["capabilities"])
         self.assertFalse((ROOT / "LatexDesktopWidget.qml").exists())
 
-    def test_version_two_one_defaults_and_settings_are_present(self) -> None:
-        self.assertEqual(self.manifest["version"], "2.1.0")
+    def test_version_two_one_one_defaults_and_settings_are_present(self) -> None:
+        self.assertEqual(self.manifest["version"], "2.1.1")
         settings = (ROOT / "LatexSettings.qml").read_text(encoding="utf-8")
         workbench = (ROOT / "LatexWorkbench.qml").read_text(encoding="utf-8")
         translations = (ROOT / "LatexI18n.js").read_text(encoding="utf-8")

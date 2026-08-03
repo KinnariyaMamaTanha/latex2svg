@@ -113,7 +113,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 python3 -m json.tool plugin.json >/dev/null
 /usr/lib64/qt6/bin/qmlformat --ignore-settings -n \
   StartupCheck.qml LatexSettings.qml LatexBarWidget.qml LatexWorkbench.qml \
-  tests/qml/SmokeHarness.qml LatexI18n.js >/dev/null
+  tests/qml/SmokeHarness.qml >/dev/null
 
 python3 -c 'import json,jsonschema; jsonschema.validate(json.load(open("plugin.json")), json.load(open("/usr/share/quickshell/dms/PLUGINS/plugin-schema.json")))'
 dms ipc call plugin-scan scan

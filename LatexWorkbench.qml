@@ -10,13 +10,18 @@ Item {
     id: root
 
     property bool showTitle: true
-    property string defaultOutputDirectory: "~/Pictures"
+    property string defaultOutputDirectory: "~/Pictures/latex2svg"
     property bool useCurrentColor: false
+    property bool autoSave: true
+    property bool autoCopy: true
     property var persistOutputDirectory: null
 
     property bool busy: false
+    property bool saving: false
     property bool copying: false
+    property bool copied: false
     property string savedPath: ""
+    property string workingPath: ""
     property string svgCode: ""
     property url previewSource: ""
     property string statusKind: "idle"
@@ -31,6 +36,13 @@ Item {
 
     signal conversionSucceeded(string path, string svg)
 
+    function displayPath(path) {
+        const homeDirectory = Quickshell.env("HOME") || "";
+        if (homeDirectory.length > 0 && path.startsWith(homeDirectory + "/"))
+            return "~" + path.slice(homeDirectory.length);
+        return path;
+    }
+
     function persistDirectory() {
         const directory = outputDirectoryField.text.trim();
         if (directory.length === 0) {
@@ -42,7 +54,7 @@ Item {
     }
 
     function convertFormula() {
-        if (root.busy)
+        if (root.busy || root.saving || root.copying)
             return;
 
         const source = sourceArea.text.trim();
@@ -55,6 +67,13 @@ Item {
 
         root.persistDirectory();
         root.busy = true;
+        root.saving = false;
+        root.copying = false;
+        root.copied = false;
+        root.savedPath = "";
+        root.workingPath = "";
+        root.svgCode = "";
+        root.previewSource = "";
         root.statusKind = "busy";
         root.statusText = "正在排版并生成 SVG…";
         root.errorDetails = "";
@@ -69,6 +88,10 @@ Item {
         ];
         if (root.useCurrentColor)
             command.push("--current-color");
+        if (!root.autoSave)
+            command.push("--no-save");
+        if (root.autoCopy)
+            command.push("--copy");
 
         const commandId = "latex2svg.convert." + Date.now() + "." + Math.random();
         Proc.runCommand(commandId, command, (stdout, exitCode) => {
@@ -92,29 +115,99 @@ Item {
                 return;
             }
 
-            root.savedPath = result.path;
+            root.savedPath = result.path || "";
+            root.workingPath = result.copy_path || root.savedPath;
             root.svgCode = result.svg;
-            root.statusKind = "success";
-            root.statusText = "已保存 " + result.filename;
-            root.errorDetails = "";
+            root.copied = result.copied === true;
+            if (result.copy_error) {
+                root.statusKind = "warning";
+                root.statusText = root.savedPath.length > 0 ? "SVG 已保存，但自动复制失败" : "SVG 已生成，但自动复制失败";
+                root.errorDetails = result.copy_error.details || result.copy_error.message || "";
+                ToastService.showWarning(root.statusText, root.errorDetails);
+            } else {
+                root.statusKind = "success";
+                if (root.savedPath.length > 0 && root.copied)
+                    root.statusText = "SVG 已生成、保存并复制";
+                else if (root.savedPath.length > 0)
+                    root.statusText = "已保存 " + result.filename;
+                else if (root.copied)
+                    root.statusText = "SVG 已生成并复制源码";
+                else
+                    root.statusText = "SVG 已生成（尚未保存）";
+                root.errorDetails = "";
+            }
             root.previewSource = "";
             Qt.callLater(() => {
                 root.previewSource = result.url + "?v=" + Date.now();
             });
             root.conversionSucceeded(result.path, result.svg);
-            ToastService.showInfo("SVG 已生成", result.path);
+            if (!result.copy_error)
+                ToastService.showInfo(root.statusText, root.displayPath(root.savedPath));
         }, 0, 35000);
     }
 
+    function saveSvg() {
+        if (root.busy || root.saving || root.copying || root.workingPath.length === 0 || root.savedPath.length > 0)
+            return;
+
+        root.persistDirectory();
+        root.saving = true;
+        root.statusKind = "busy";
+        root.statusText = "正在保存 SVG…";
+        root.errorDetails = "";
+        const commandId = "latex2svg.save." + Date.now() + "." + Math.random();
+        Proc.runCommand(
+            commandId,
+            [
+                "python3",
+                root.converterPath,
+                "save",
+                "--path=" + root.workingPath,
+                "--output-dir=" + outputDirectoryField.text.trim(),
+                "--filename=" + filenameField.text.trim()
+            ],
+            (stdout, exitCode) => {
+                root.saving = false;
+                let result = null;
+                try {
+                    result = JSON.parse(stdout.trim());
+                } catch (error) {
+                    root.statusKind = "error";
+                    root.statusText = "保存进程没有返回有效结果";
+                    root.errorDetails = stdout.trim();
+                    ToastService.showError(root.statusText, root.errorDetails);
+                    return;
+                }
+
+                if (exitCode !== 0 || !result.ok) {
+                    root.statusKind = "error";
+                    root.statusText = result.error || "保存 SVG 失败";
+                    root.errorDetails = result.details || "";
+                    ToastService.showError(root.statusText, root.errorDetails);
+                    return;
+                }
+
+                root.savedPath = result.path;
+                root.workingPath = result.path;
+                root.statusKind = "success";
+                root.statusText = root.copied ? "SVG 已保存，源码已复制" : "已保存 " + result.filename;
+                root.errorDetails = "";
+                ToastService.showInfo("SVG 已保存", root.displayPath(result.path));
+            },
+            0,
+            12000
+        );
+    }
+
     function copySvgSource() {
-        if (root.copying || root.savedPath.length === 0)
+        if (root.busy || root.saving || root.copying || root.workingPath.length === 0)
             return;
 
         root.copying = true;
         const commandId = "latex2svg.copy." + Date.now() + "." + Math.random();
         Proc.runCommand(
             commandId,
-            ["python3", root.converterPath, "copy", "--path=" + root.savedPath],
+            ["python3", root.converterPath, "copy", "--path=" + root.workingPath],
             (stdout, exitCode) => {
                 root.copying = false;
                 let result = null;
@@ -139,6 +232,7 @@ Item {
                 root.statusKind = "success";
                 root.statusText = "SVG 源码已复制";
                 root.errorDetails = "";
+                root.copied = true;
                 ToastService.showInfo("SVG 源码已复制到剪贴板");
             },
             0,
@@ -203,6 +297,8 @@ Item {
                 color: {
                     if (root.statusKind === "success")
                         return Theme.withAlpha(Theme.success, 0.16);
+                    if (root.statusKind === "warning")
+                        return Theme.withAlpha(Theme.warning, 0.16);
                     if (root.statusKind === "error")
                         return Theme.withAlpha(Theme.error, 0.16);
                     return Theme.withAlpha(Theme.primary, 0.12);
@@ -211,8 +307,8 @@ Item {
                 StyledText {
                     id: statusLabel
                     anchors.centerIn: parent
-                    text: root.statusKind === "success" ? "READY" : root.statusKind === "error" ? "ERROR" : "LOCAL"
-                    color: root.statusKind === "error" ? Theme.error : root.statusKind === "success" ? Theme.success : Theme.primary
+                    text: root.statusKind === "success" ? "READY" : root.statusKind === "warning" ? "CHECK" : root.statusKind === "error" ? "ERROR" : "LOCAL"
+                    color: root.statusKind === "error" ? Theme.error : root.statusKind === "warning" ? Theme.warning : root.statusKind === "success" ? Theme.success : Theme.primary
                     font.pixelSize: Theme.fontSizeSmall
                     font.weight: Font.Bold
                     font.letterSpacing: 0.8
@@ -298,7 +394,7 @@ Item {
                 Layout.fillWidth: true
                 labelText: "保存位置"
                 leftIconName: "folder"
-                placeholderText: "~/Pictures"
+                placeholderText: "~/Pictures/latex2svg"
                 showClearButton: true
                 onEditingFinished: root.persistDirectory()
             }
@@ -322,15 +418,25 @@ Item {
             DankButton {
                 text: root.busy ? "转换中" : "生成 SVG"
                 iconName: root.busy ? "hourglass_top" : "play_arrow"
-                enabled: !root.busy
+                enabled: !root.busy && !root.saving && !root.copying
                 enableScaleAnimation: true
                 onClicked: root.convertFormula()
             }
 
             DankButton {
+                text: root.saving ? "保存中" : root.savedPath.length > 0 ? "已保存" : "保存 SVG"
+                iconName: root.savedPath.length > 0 ? "check" : "save"
+                enabled: root.workingPath.length > 0 && root.savedPath.length === 0 && !root.busy && !root.saving && !root.copying
+                backgroundColor: Theme.surfaceContainerHighest
+                textColor: Theme.surfaceText
+                enableScaleAnimation: true
+                onClicked: root.saveSvg()
+            }
+
+            DankButton {
                 text: root.copying ? "复制中" : "复制 SVG 源码"
-                iconName: "content_copy"
-                enabled: root.savedPath.length > 0 && !root.copying
+                iconName: root.copied ? "check" : "content_copy"
+                enabled: root.workingPath.length > 0 && !root.copying && !root.busy && !root.saving
                 backgroundColor: Theme.surfaceContainerHighest
                 textColor: Theme.surfaceText
                 enableScaleAnimation: true
@@ -345,7 +451,7 @@ Item {
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 24
                 size: 24
-                visible: root.busy || root.copying
+                visible: root.busy || root.saving || root.copying
                 running: visible
             }
         }
@@ -384,16 +490,16 @@ Item {
 
                     DankIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        name: root.statusKind === "error" ? "error" : "function"
+                        name: root.statusKind === "error" ? "error" : root.statusKind === "warning" ? "warning" : "function"
                         size: Theme.iconSizeLarge
-                        color: root.statusKind === "error" ? Theme.error : Theme.outline
+                        color: root.statusKind === "error" ? Theme.error : root.statusKind === "warning" ? Theme.warning : Theme.outline
                     }
 
                     StyledText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(300, root.width - Theme.spacingXL * 2)
-                        text: root.statusKind === "error" ? root.statusText : "公式预览会出现在这里"
-                        color: root.statusKind === "error" ? Theme.error : Theme.surfaceVariantText
+                        text: root.statusKind === "error" || root.statusKind === "warning" ? root.statusText : "公式预览会出现在这里"
+                        color: root.statusKind === "error" ? Theme.error : root.statusKind === "warning" ? Theme.warning : Theme.surfaceVariantText
                         font.pixelSize: Theme.fontSizeMedium
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
@@ -416,16 +522,16 @@ Item {
 
             DankIcon {
                 id: statusIcon
-                name: root.statusKind === "success" ? "check_circle" : root.statusKind === "error" ? "error" : root.statusKind === "busy" ? "progress_activity" : "info"
+                name: root.statusKind === "success" ? "check_circle" : root.statusKind === "warning" ? "warning" : root.statusKind === "error" ? "error" : root.statusKind === "busy" ? "progress_activity" : "info"
                 size: Theme.iconSizeSmall
-                color: root.statusKind === "success" ? Theme.success : root.statusKind === "error" ? Theme.error : Theme.surfaceVariantText
+                color: root.statusKind === "success" ? Theme.success : root.statusKind === "warning" ? Theme.warning : root.statusKind === "error" ? Theme.error : Theme.surfaceVariantText
             }
 
             StyledText {
                 id: statusText
                 Layout.fillWidth: true
-                text: root.statusText + (root.savedPath.length > 0 && root.statusKind !== "error" ? "  ·  " + root.savedPath : "")
-                color: root.statusKind === "error" ? Theme.error : Theme.surfaceVariantText
+                text: root.statusText + (root.savedPath.length > 0 && root.statusKind !== "error" ? "  ·  " + root.displayPath(root.savedPath) : "")
+                color: root.statusKind === "error" ? Theme.error : root.statusKind === "warning" ? Theme.warning : Theme.surfaceVariantText
                 font.pixelSize: Theme.fontSizeSmall
                 elide: Text.ElideMiddle
                 maximumLineCount: 1

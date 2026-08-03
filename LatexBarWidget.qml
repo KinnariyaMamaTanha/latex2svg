@@ -10,14 +10,22 @@ PluginComponent {
 
     layerNamespacePlugin: "latex2svg"
 
-    property string lastSavedPath: ""
+    readonly property string barDisplayMode: {
+        const configuredMode = root.pluginData.barDisplayMode ?? "both";
+        if (configuredMode === "text" || configuredMode === "icon" || configuredMode === "both")
+            return configuredMode;
+        return "both";
+    }
+    readonly property bool showBarText: barDisplayMode !== "icon"
+    readonly property bool showBarIcon: barDisplayMode !== "text"
 
     horizontalBarPill: Component {
         Row {
-            spacing: Theme.spacingS
+            spacing: root.showBarText && root.showBarIcon ? Theme.spacingS : 0
 
             DankIcon {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: root.showBarIcon
                 name: "function"
                 size: root.iconSize
                 color: Theme.primary
@@ -25,32 +33,35 @@ PluginComponent {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: root.showBarText
                 text: "LaTeX"
                 color: Theme.surfaceText
                 font.pixelSize: Theme.fontSizeMedium
                 font.weight: Font.Medium
             }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 6
-                height: 6
-                radius: 3
-                color: root.lastSavedPath.length > 0 ? Theme.success : Theme.outline
-            }
         }
     }
 
     verticalBarPill: Component {
-        Item {
+        Column {
             width: root.widgetThickness
-            height: root.iconSizeLarge + Theme.spacingS
+            spacing: root.showBarText && root.showBarIcon ? Theme.spacingXS : 0
 
             DankIcon {
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.showBarIcon
                 name: "function"
                 size: root.iconSizeLarge
-                color: root.lastSavedPath.length > 0 ? Theme.primary : Theme.surfaceText
+                color: Theme.primary
+            }
+
+            StyledText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.showBarText
+                text: "TeX"
+                color: Theme.surfaceText
+                font.pixelSize: Theme.fontSizeSmall
+                font.weight: Font.Medium
             }
         }
     }
@@ -70,14 +81,13 @@ PluginComponent {
                 LatexWorkbench {
                     anchors.fill: parent
                     showTitle: false
-                    defaultOutputDirectory: root.pluginData.outputDirectory ?? "~/Pictures"
+                    defaultOutputDirectory: root.pluginData.outputDirectory ?? "~/Pictures/latex2svg"
                     useCurrentColor: root.pluginData.currentColor ?? false
+                    autoSave: root.pluginData.autoSave ?? true
+                    autoCopy: root.pluginData.autoCopy ?? true
                     persistOutputDirectory: directory => {
                         if (root.pluginService)
                             root.pluginService.savePluginData("latex2svg", "outputDirectory", directory);
-                    }
-                    onConversionSucceeded: (path, svg) => {
-                        root.lastSavedPath = path;
                     }
                 }
             }

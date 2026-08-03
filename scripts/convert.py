@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import NoReturn
 
 
-DEFAULT_OUTPUT_DIRECTORY = "~/Pictures"
+DEFAULT_OUTPUT_DIRECTORY = "~/Pictures/latex2svg"
 DEFAULT_TIMEOUT_SECONDS = 30
 MAX_CLIPBOARD_BYTES = 10 * 1024 * 1024
 
@@ -154,24 +154,92 @@ def write_unique(source: Path, output_directory: Path, filename: str) -> Path:
     raise ConversionError("无法生成唯一文件名", "目标目录中同名前缀的文件过多。")
 
 
-def convert(
-    source: str,
-    output_directory_raw: str,
-    filename_raw: str,
-    current_color: bool = False,
-    timeout: int = DEFAULT_TIMEOUT_SECONDS,
-) -> dict[str, object]:
-    if not source.strip():
-        raise ConversionError("LaTeX 源码为空", "请输入一个公式或完整 LaTeX 文档。")
-
-    output_directory = expand_output_directory(output_directory_raw)
-    filename = normalise_filename(filename_raw)
+def prepare_output_directory(raw_path: str) -> Path:
+    output_directory = expand_output_directory(raw_path)
     try:
         output_directory.mkdir(parents=True, exist_ok=True)
     except OSError as error:
         raise ConversionError("无法创建保存目录", str(error)) from error
     if not output_directory.is_dir():
         raise ConversionError("保存位置不是目录", str(output_directory))
+    return output_directory
+
+
+def cache_svg(source: Path) -> Path:
+    runtime_root = Path(os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir()))
+    cache_directory = runtime_root / f"dms-latex2svg-{os.getuid()}"
+    cached_path: Path | None = None
+    try:
+        cache_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if cache_directory.is_symlink() or not cache_directory.is_dir():
+            raise OSError(f"unsafe preview cache path: {cache_directory}")
+        if cache_directory.stat().st_uid != os.getuid():
+            raise OSError(f"preview cache is not owned by the current user: {cache_directory}")
+        cache_directory.chmod(0o700)
+        descriptor, raw_path = tempfile.mkstemp(
+            prefix="preview-",
+            suffix=".svg",
+            dir=cache_directory,
+        )
+        cached_path = Path(raw_path)
+        with os.fdopen(descriptor, "wb") as output_handle, source.open("rb") as source_handle:
+            shutil.copyfileobj(source_handle, output_handle)
+        cached_path.chmod(0o600)
+    except OSError as error:
+        if cached_path:
+            cached_path.unlink(missing_ok=True)
+        raise ConversionError("无法缓存 SVG 预览", str(error)) from error
+
+    try:
+        previews = sorted(
+            cache_directory.glob("preview-*.svg"),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
+        for stale_path in previews[20:]:
+            stale_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return cached_path
+
+
+def copy_svg_text(svg: str, timeout: int = 10) -> dict[str, object]:
+    encoded_size = len(svg.encode("utf-8"))
+    if encoded_size > MAX_CLIPBOARD_BYTES:
+        raise ConversionError("SVG 文件过大", "为避免占用过多内存，剪贴板复制上限为 10 MiB。")
+    try:
+        result = subprocess.run(
+            ["dms", "clipboard", "copy"],
+            input=svg,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+            check=False,
+        )
+    except FileNotFoundError as error:
+        raise ConversionError("找不到 dms 剪贴板命令", "请确认 DankMaterialShell 已正确安装。") from error
+    except subprocess.TimeoutExpired as error:
+        raise ConversionError("复制超时", "dms clipboard copy 没有及时完成。") from error
+    if result.returncode != 0:
+        raise ConversionError("复制 SVG 源码失败", concise_log(result.stdout))
+    return {"ok": True, "bytes": encoded_size}
+
+
+def convert(
+    source: str,
+    output_directory_raw: str,
+    filename_raw: str,
+    current_color: bool = False,
+    auto_save: bool = True,
+    auto_copy: bool = False,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> dict[str, object]:
+    if not source.strip():
+        raise ConversionError("LaTeX 源码为空", "请输入一个公式或完整 LaTeX 文档。")
+
+    filename = normalise_filename(filename_raw)
+    output_directory = prepare_output_directory(output_directory_raw) if auto_save else None
 
     with tempfile.TemporaryDirectory(prefix="dms-latex2svg-") as temporary:
         workspace = Path(temporary)
@@ -214,14 +282,49 @@ def convert(
         if "<svg" not in svg:
             raise ConversionError("生成结果不是有效 SVG", concise_log(dvisvgm_result.stdout))
 
-        saved_path = write_unique(svg_path, output_directory, filename)
+        saved_path = write_unique(svg_path, output_directory, filename) if output_directory else None
+        preview_path = saved_path or cache_svg(svg_path)
+        copied = False
+        copy_error: dict[str, str] | None = None
+        if auto_copy:
+            try:
+                copy_svg_text(svg)
+                copied = True
+            except ConversionError as error:
+                copy_error = {"message": error.message, "details": error.details}
+
         return {
             "ok": True,
-            "path": str(saved_path),
-            "url": saved_path.as_uri(),
-            "filename": saved_path.name,
+            "path": str(saved_path) if saved_path else "",
+            "url": preview_path.as_uri(),
+            "copy_path": str(preview_path),
+            "filename": saved_path.name if saved_path else filename,
+            "saved": saved_path is not None,
+            "copied": copied,
+            "copy_error": copy_error,
             "svg": svg,
         }
+
+
+def save_svg(path_raw: str, output_directory_raw: str, filename_raw: str) -> dict[str, object]:
+    source_path = Path(os.path.expandvars(os.path.expanduser(path_raw))).resolve(strict=False)
+    if not source_path.is_file():
+        raise ConversionError("找不到待保存的 SVG", str(source_path))
+
+    svg = source_path.read_text(encoding="utf-8")
+    if "<svg" not in svg:
+        raise ConversionError("缓存内容不是有效 SVG", str(source_path))
+
+    output_directory = prepare_output_directory(output_directory_raw)
+    filename = normalise_filename(filename_raw)
+    saved_path = write_unique(source_path, output_directory, filename)
+    return {
+        "ok": True,
+        "path": str(saved_path),
+        "url": saved_path.as_uri(),
+        "filename": saved_path.name,
+        "saved": True,
+    }
 
 
 def copy_svg(path_raw: str, timeout: int = 10) -> dict[str, object]:
@@ -234,34 +337,26 @@ def copy_svg(path_raw: str, timeout: int = 10) -> dict[str, object]:
     svg = path.read_text(encoding="utf-8")
     if "<svg" not in svg:
         raise ConversionError("文件不是有效 SVG", str(path))
-    try:
-        result = subprocess.run(
-            ["dms", "clipboard", "copy"],
-            input=svg,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            timeout=timeout,
-            check=False,
-        )
-    except FileNotFoundError as error:
-        raise ConversionError("找不到 dms 剪贴板命令", "请确认 DankMaterialShell 已正确安装。") from error
-    except subprocess.TimeoutExpired as error:
-        raise ConversionError("复制超时", "dms clipboard copy 没有及时完成。") from error
-    if result.returncode != 0:
-        raise ConversionError("复制 SVG 源码失败", concise_log(result.stdout))
-    return {"ok": True, "path": str(path), "bytes": len(svg.encode("utf-8"))}
+    result = copy_svg_text(svg, timeout)
+    return {**result, "path": str(path)}
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    convert_parser = subparsers.add_parser("convert", help="Convert LaTeX source and save an SVG")
+    convert_parser = subparsers.add_parser("convert", help="Convert LaTeX source to SVG")
     convert_parser.add_argument("--source", required=True)
     convert_parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIRECTORY)
     convert_parser.add_argument("--filename", default="")
     convert_parser.add_argument("--current-color", action="store_true")
+    convert_parser.add_argument("--no-save", action="store_false", dest="auto_save")
+    convert_parser.add_argument("--copy", action="store_true", dest="auto_copy")
+
+    save_parser = subparsers.add_parser("save", help="Save a previously generated SVG")
+    save_parser.add_argument("--path", required=True)
+    save_parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIRECTORY)
+    save_parser.add_argument("--filename", default="")
 
     copy_parser = subparsers.add_parser("copy", help="Copy a saved SVG file as text")
     copy_parser.add_argument("--path", required=True)
@@ -272,7 +367,18 @@ def main(argv: list[str] | None = None) -> NoReturn:
     args = parse_args(argv if argv is not None else sys.argv[1:])
     try:
         if args.command == "convert":
-            emit(convert(args.source, args.output_dir, args.filename, args.current_color))
+            emit(
+                convert(
+                    args.source,
+                    args.output_dir,
+                    args.filename,
+                    args.current_color,
+                    args.auto_save,
+                    args.auto_copy,
+                )
+            )
+        if args.command == "save":
+            emit(save_svg(args.path, args.output_dir, args.filename))
         emit(copy_svg(args.path))
     except ConversionError as error:
         emit({"ok": False, "error": error.message, "details": error.details}, 1)

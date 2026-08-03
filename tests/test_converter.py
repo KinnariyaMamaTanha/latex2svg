@@ -19,6 +19,9 @@ SPEC.loader.exec_module(converter)
 
 
 class ConverterUnitTests(unittest.TestCase):
+    def test_default_output_directory_is_dedicated_subdirectory(self) -> None:
+        self.assertEqual(converter.DEFAULT_OUTPUT_DIRECTORY, "~/Pictures/latex2svg")
+
     def test_expands_tilde_against_supplied_home(self) -> None:
         home = Path("/tmp/example-home")
         self.assertEqual(
@@ -90,6 +93,8 @@ class ConverterIntegrationTests(unittest.TestCase):
             self.assertEqual(second_path.name, "result-2.svg")
             self.assertTrue(first_path.is_file())
             self.assertTrue(second_path.is_file())
+            self.assertTrue(first["saved"])
+            self.assertFalse(first["copied"])
             self.assertEqual(first["url"], first_path.as_uri())
             self.assertIn("%20", first["url"])
             self.assertIn("%23", first["url"])
@@ -102,6 +107,87 @@ class ConverterIntegrationTests(unittest.TestCase):
             result = converter.convert(r"x^2 + y^2 = z^2", temporary, "current.svg", True)
             svg = Path(result["path"]).read_text(encoding="utf-8")
             self.assertIn("fill='currentColor'", svg)
+
+    def test_generation_can_skip_automatic_save(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="latex2svg-test-") as temporary:
+            output_directory = Path(temporary) / "must-not-be-created"
+            with patch.dict(converter.os.environ, {"XDG_RUNTIME_DIR": temporary}):
+                result = converter.convert(
+                    r"a^2 + b^2 = c^2",
+                    str(output_directory),
+                    "preview.svg",
+                    auto_save=False,
+                )
+
+                self.assertFalse(result["saved"])
+                self.assertEqual(result["path"], "")
+                self.assertFalse(output_directory.exists())
+                self.assertTrue(Path(result["copy_path"]).is_file())
+                ET.parse(result["copy_path"])
+
+    def test_generated_preview_can_be_saved_manually(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="latex2svg-test-") as temporary:
+            output_directory = Path(temporary) / "saved"
+            with patch.dict(converter.os.environ, {"XDG_RUNTIME_DIR": temporary}):
+                generated = converter.convert(
+                    r"\sum_{n=1}^{\infty} 2^{-n} = 1",
+                    str(output_directory),
+                    "manual.svg",
+                    auto_save=False,
+                )
+                saved = converter.save_svg(
+                    generated["copy_path"],
+                    str(output_directory),
+                    "manual.svg",
+                )
+
+                self.assertTrue(saved["saved"])
+                self.assertEqual(Path(saved["path"]).name, "manual.svg")
+                ET.parse(saved["path"])
+
+    def test_generation_can_copy_without_saving(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="latex2svg-test-") as temporary:
+            output_directory = Path(temporary) / "must-not-be-created"
+            with (
+                patch.dict(converter.os.environ, {"XDG_RUNTIME_DIR": temporary}),
+                patch.object(
+                    converter,
+                    "copy_svg_text",
+                    return_value={"ok": True, "bytes": 123},
+                ) as copy,
+            ):
+                result = converter.convert(
+                    r"e^{i\pi} + 1 = 0",
+                    str(output_directory),
+                    "copied.svg",
+                    auto_save=False,
+                    auto_copy=True,
+                )
+
+                self.assertTrue(result["copied"])
+                self.assertFalse(result["saved"])
+                self.assertFalse(output_directory.exists())
+                copy.assert_called_once_with(result["svg"])
+
+    def test_generation_can_save_and_copy_in_one_operation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="latex2svg-test-") as temporary:
+            with patch.object(
+                converter,
+                "copy_svg_text",
+                return_value={"ok": True, "bytes": 123},
+            ) as copy:
+                result = converter.convert(
+                    r"\det(A - \lambda I) = 0",
+                    temporary,
+                    "saved-and-copied.svg",
+                    auto_save=True,
+                    auto_copy=True,
+                )
+
+                self.assertTrue(result["saved"])
+                self.assertTrue(result["copied"])
+                self.assertTrue(Path(result["path"]).is_file())
+                copy.assert_called_once_with(result["svg"])
 
     def test_invalid_latex_reports_compiler_error(self) -> None:
         with tempfile.TemporaryDirectory(prefix="latex2svg-test-") as temporary:

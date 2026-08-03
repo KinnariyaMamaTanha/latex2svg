@@ -17,12 +17,12 @@ class RepositoryContractTests(unittest.TestCase):
     def test_manifest_exposes_only_the_dank_bar_widget(self) -> None:
         self.assertEqual(self.manifest["type"], "widget")
         self.assertEqual(self.manifest["component"], "./LatexBarWidget.qml")
+        self.assertEqual(self.manifest["capabilities"], ["dankbar-widget"])
         self.assertNotIn("components", self.manifest)
-        self.assertNotIn("desktop-widget", self.manifest["capabilities"])
         self.assertFalse((ROOT / "LatexDesktopWidget.qml").exists())
 
-    def test_version_two_one_one_defaults_and_settings_are_present(self) -> None:
-        self.assertEqual(self.manifest["version"], "2.1.1")
+    def test_version_two_one_two_defaults_and_settings_are_present(self) -> None:
+        self.assertEqual(self.manifest["version"], "2.1.2")
         settings = (ROOT / "LatexSettings.qml").read_text(encoding="utf-8")
         workbench = (ROOT / "LatexWorkbench.qml").read_text(encoding="utf-8")
         translations = (ROOT / "LatexI18n.js").read_text(encoding="utf-8")
@@ -36,6 +36,10 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("SessionData.locale", settings)
         self.assertIn('autoCopyLabel: "Copy image automatically after generation"', translations)
         self.assertIn('autoCopyLabel: "生成后自动复制图像"', translations)
+        self.assertIn('autoCopyDescription: "Copies the generated SVG as an image (image/svg+xml)."', translations)
+        self.assertIn('autoCopyDescription: "将生成的 SVG 作为图像（image/svg+xml）复制。"', translations)
+        self.assertNotIn("safetyNote", translations)
+        self.assertNotIn('root.tr("safetyNote")', settings)
         self.assertIn("property real previewRenderScale: 4.0", workbench)
         self.assertIn("sourceSize.width", workbench)
         self.assertIn("mipmap: false", workbench)

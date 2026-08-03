@@ -82,12 +82,4 @@ PluginSettings {
         description: root.tr("currentColorDescription")
         defaultValue: false
     }
-
-    StyledText {
-        width: parent.width
-        text: root.tr("safetyNote")
-        color: Theme.surfaceVariantText
-        font.pixelSize: Theme.fontSizeSmall
-        wrapMode: Text.WordWrap
-    }
 }

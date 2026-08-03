@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file. The project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.2] - 2026-08-03
+
+### Changed
+
+- Restricted plugin capabilities to the supported `dankbar-widget` registry value.
+- Shortened the automatic image-copy descriptions in both supported languages.
+
+### Removed
+
+- Removed the local-conversion safety note from the settings interface in both supported languages.
+
 ## [2.1.1] - 2026-08-03
 
 ### Fixed

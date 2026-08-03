@@ -1,0 +1,33 @@
+{
+    "$schema": "https://danklinux.com/schemas/plugin.json",
+    "id": "latex2svg",
+    "name": "LaTeX to SVG",
+    "description": "Type a LaTeX formula, preview it, save it as a portable SVG, and copy the SVG source.",
+    "version": "1.0.0",
+    "author": "kinnariya",
+    "type": "composite",
+    "capabilities": [
+        "dankbar-widget",
+        "desktop-widget",
+        "latex-rendering",
+        "clipboard"
+    ],
+    "icon": "function",
+    "components": {
+        "widget": "./LatexBarWidget.qml",
+        "desktop": "./LatexDesktopWidget.qml"
+    },
+    "settings": "./LatexSettings.qml",
+    "startupCheck": "./StartupCheck.qml",
+    "requires_dms": ">=1.5.0",
+    "dependencies": [
+        "python3",
+        "latex",
+        "dvisvgm"
+    ],
+    "permissions": [
+        "settings_read",
+        "settings_write",
+        "process"
+    ]
+}

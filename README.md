@@ -36,7 +36,19 @@ On Fedora, `latex` and `dvisvgm` are normally supplied by TeX Live packages. The
 
 ## Installation
 
-### From GitHub
+### From the DMS plugin marketplace
+
+Open DMS Settings (`Mod` + `,`) → Plugins → **Browse**, search for **LaTeX to SVG**, and install it. You can also install it by plugin ID from the command line:
+
+```bash
+dms plugins install latex2svg
+```
+
+The plugin is listed in the official [DMS Plugin Registry](https://plugins.danklinux.com/) following the merge of [PR #707](https://github.com/AvengeMedia/dms-plugin-registry/pull/707).
+
+After installation, open Settings → Dank Bar → Widgets, choose the target Bar and section, select **Add Widget**, and add `latex2svg`.
+
+### From GitHub manually
 
 ```bash
 mkdir -p ~/.config/DankMaterialShell/plugins
@@ -55,8 +67,6 @@ dms ipc call plugins enable latex2svg
 ```
 
 Use Settings → Dank Bar → Widgets → **Add Widget** to place the development build on a Bar.
-
-As of 2026-08-03, the plugin-registry submission is open and pending maintainer review in [DMS Plugin Registry PR #707](https://github.com/AvengeMedia/dms-plugin-registry/pull/707). Until it is merged, install directly from GitHub.
 
 ## Configuration
 

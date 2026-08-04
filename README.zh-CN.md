@@ -36,7 +36,19 @@ command -v git python3 latex dvisvgm dms
 
 ## 安装
 
-### 从 GitHub 安装
+### 从 DMS 插件市场安装
+
+打开 DMS 设置（`Mod` + `,`）→ 插件 → **Browse**，搜索 **LaTeX to SVG** 并安装。也可以使用插件 ID 从命令行安装：
+
+```bash
+dms plugins install latex2svg
+```
+
+随着 [PR #707](https://github.com/AvengeMedia/dms-plugin-registry/pull/707) 合并，本插件已收录至官方 [DMS Plugin Registry](https://plugins.danklinux.com/)。
+
+安装后进入设置 → Dank Bar → Widgets，选择目标 Bar 与区域，点击 **Add Widget**，添加 `latex2svg`。
+
+### 从 GitHub 手动安装
 
 ```bash
 mkdir -p ~/.config/DankMaterialShell/plugins
@@ -55,8 +67,6 @@ dms ipc call plugins enable latex2svg
 ```
 
 进入设置 → Dank Bar → Widgets → **Add Widget**，把开发版本放置到 Bar 上。
-
-截至 2026-08-03，插件市场投稿 [DMS Plugin Registry PR #707](https://github.com/AvengeMedia/dms-plugin-registry/pull/707) 仍处于开放并等待维护者审核的状态。在合并前，请直接从 GitHub 安装。
 
 ## 配置
 

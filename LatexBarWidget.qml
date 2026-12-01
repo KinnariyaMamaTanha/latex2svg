@@ -4,6 +4,7 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
+import qs.DCommon.Widgets
 import "LatexI18n.js" as L10n
 
 PluginComponent {
@@ -31,7 +32,7 @@ PluginComponent {
         Row {
             spacing: root.showBarText && root.showBarIcon ? Theme.spacingS : 0
 
-            DankIcon {
+            DIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.showBarIcon
                 name: "function"
@@ -55,7 +56,7 @@ PluginComponent {
             width: root.widgetThickness
             spacing: root.showBarText && root.showBarIcon ? Theme.spacingXS : 0
 
-            DankIcon {
+            DIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: root.showBarIcon
                 name: "function"

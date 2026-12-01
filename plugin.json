@@ -13,7 +13,7 @@
     "component": "./LatexBarWidget.qml",
     "settings": "./LatexSettings.qml",
     "startupCheck": "./StartupCheck.qml",
-    "requires_dms": ">=1.5.0",
+    "requires_dms": ">=2.0.0",
     "dependencies": [
         "python3",
         "latex",

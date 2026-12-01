@@ -5,6 +5,7 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.Widgets
+import qs.DCommon.Widgets
 import "LatexI18n.js" as L10n
 
 Item {
@@ -282,7 +283,7 @@ Item {
                 radius: Theme.cornerRadius
                 color: Theme.primaryContainer
 
-                DankIcon {
+                DIcon {
                     anchors.centerIn: parent
                     name: "function"
                     size: Theme.iconSize
@@ -408,7 +409,7 @@ Item {
             columnSpacing: Theme.spacingM
             rowSpacing: Theme.spacingS
 
-            DankTextField {
+            DTextField {
                 id: outputDirectoryField
                 Layout.fillWidth: true
                 labelText: root.tr("outputLocation")
@@ -418,7 +419,7 @@ Item {
                 onEditingFinished: root.persistDirectory()
             }
 
-            DankTextField {
+            DTextField {
                 id: filenameField
                 Layout.fillWidth: true
                 Layout.preferredWidth: root.narrow ? -1 : 190
@@ -434,7 +435,7 @@ Item {
             Layout.fillWidth: true
             spacing: Theme.spacingS
 
-            DankButton {
+            DButton {
                 text: root.busy ? root.tr("converting") : root.tr("generateSvg")
                 iconName: root.busy ? "hourglass_top" : "play_arrow"
                 enabled: !root.busy && !root.saving && !root.copying
@@ -442,7 +443,7 @@ Item {
                 onClicked: root.convertFormula()
             }
 
-            DankButton {
+            DButton {
                 text: root.saving ? root.tr("saving") : root.savedPath.length > 0 ? root.tr("saved") : root.tr("saveSvg")
                 iconName: root.savedPath.length > 0 ? "check" : "save"
                 enabled: root.workingPath.length > 0 && root.savedPath.length === 0 && !root.busy && !root.saving && !root.copying
@@ -452,7 +453,7 @@ Item {
                 onClicked: root.saveSvg()
             }
 
-            DankButton {
+            DButton {
                 text: root.copying ? root.tr("copying") : root.tr("copySvgImage")
                 iconName: root.copied ? "check" : "content_copy"
                 enabled: root.workingPath.length > 0 && !root.copying && !root.busy && !root.saving
@@ -466,7 +467,7 @@ Item {
                 Layout.fillWidth: true
             }
 
-            DankSpinner {
+            DSpinner {
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 24
                 size: 24
@@ -510,7 +511,7 @@ Item {
                     spacing: Theme.spacingS
                     visible: root.previewSource.toString().length === 0 && !root.busy
 
-                    DankIcon {
+                    DIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
                         name: root.statusKind === "error" ? "error" : root.statusKind === "warning" ? "warning" : "function"
                         size: Theme.iconSizeLarge
@@ -528,7 +529,7 @@ Item {
                     }
                 }
 
-                DankSpinner {
+                DSpinner {
                     anchors.centerIn: parent
                     size: 42
                     visible: root.busy
@@ -542,7 +543,7 @@ Item {
             Layout.preferredHeight: Math.max(statusIcon.height, statusText.implicitHeight)
             spacing: Theme.spacingS
 
-            DankIcon {
+            DIcon {
                 id: statusIcon
                 name: root.statusKind === "success" ? "check_circle" : root.statusKind === "warning" ? "warning" : root.statusKind === "error" ? "error" : root.statusKind === "busy" ? "progress_activity" : "info"
                 size: Theme.iconSizeSmall
